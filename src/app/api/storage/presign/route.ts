@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   if (!isStorageConfigured()) {
     return NextResponse.json(
       {
-        error: "Cloudflare R2 / S3 object storage is not configured on this environment.",
+        error: "Cloud object storage is disabled or not configured in this environment.",
         configured: false,
       },
       { status: 503 }

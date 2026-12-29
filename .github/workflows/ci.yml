@@ -40,7 +40,7 @@ jobs:
       - name: Lint web app
         run: npm run lint
 
-      - name: Run Phase 2 PostgreSQL, Worker & R2 SigV4 verification (embedded PostgreSQL)
+      - name: Run Phase 2 PostgreSQL, Worker & SigV4 Storage verification (embedded PostgreSQL)
         run: npm run test:phase2
 
       - name: Run Phase 3 parity & rights verification (embedded PostgreSQL)

@@ -34,8 +34,8 @@ export function readAccountDB(): AccountDatabase {
   };
 }
 
-export function writeAccountDB(db: AccountDatabase): void {
-  writeJsonFile(STORE_FILE, db);
+export function writeAccountDB(db: AccountDatabase): boolean {
+  return writeJsonFile(STORE_FILE, db);
 }
 
 export function toSafeUser(u: UserAccountRecord): SafeUser {

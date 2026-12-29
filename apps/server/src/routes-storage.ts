@@ -23,7 +23,7 @@ export function registerStorageRoutes(app: Express) {
         return res.status(503).json({
           error: {
             code: "STORAGE_NOT_CONFIGURED",
-            message: "Cloudflare R2 / S3 object storage credentials are not configured.",
+            message: "Cloud object storage is disabled or not configured in this environment.",
           },
         });
       }

@@ -1,78 +1,71 @@
-# NOVARA Cloud Deployment Runbook
+# NOVARA Cloud Staging Deployment Runbook (Free-First Architecture)
 
-> **Honest Status**: This repository now contains complete production configurations, database schema, versioned SQL migration, Render API server, durable Render worker, CI workflow, and `.env.example` templates. **No cloud services have been deployed yet** because GitHub, Neon, Vercel, Render, and object-storage credentials are not connected in this environment.
-
----
-
-## 1. GitHub (Source Control & CI)
-1. Initialize git locally (if not already initialized):
-   ```powershell
-   git init -b main
-   git add .
-   git commit -m "chore: establish NOVARA monorepo, Neon schema, Render API/worker, and deploy configs"
-   ```
-2. Create a private GitHub repository and push:
-   ```powershell
-   git remote add origin https://github.com/<your-org>/novara.git
-   git push -u origin main
-   ```
-3. Enable branch protection on `main` requiring the **CI / verify** workflow (`.github/workflows/ci.yml`) to pass.
+> **Current Status**: Staging configuration is aligned for free-first cloud infrastructure targeting branch `cloud-staging` on `https://github.com/darshilvrana/NOVARA.git`. Production (`main` branch, Neon `production` branch, and any production Vercel project) must remain untouched.
 
 ---
 
-## 2. Neon PostgreSQL (Primary Production Database)
-1. Create a Neon project (Postgres 16+) with **two branches**: `production` and `development` (and optional preview branches for PRs).
-2. From the Neon Console copy:
-   - **Pooled connection string** (`-pooler.` host) → set as `DATABASE_URL` in Vercel, `novara-api`, and `novara-worker`.
-   - **Direct (unpooled) connection string** → set as `DATABASE_URL_UNPOOLED` for running migrations only.
-3. Run the versioned Drizzle migration from your machine (or CI release job):
+## 1. GitHub (`darshilvrana/NOVARA`)
+- **Staging branch**: `cloud-staging`
+- **Production branch**: `main` (untouched during staging work)
+- `.github/workflows/ci.yml` validates TypeScript across all workspaces, ESLint, embedded PostgreSQL Phase 2/3 integration suites, Next.js `build`, and confirms no `.env` secrets or `.novara-data/` files are committed.
+
+---
+
+## 2. Neon PostgreSQL (`NOVARA-DEV` — Staging Branch Only)
+- **Project**: `NOVARA-DEV` (Region: AWS Asia Pacific 1 / Singapore `ap-southeast-1`, PostgreSQL `18`, Database: `novara`)
+- **Target Staging Branch**: `staging` (Branch ID: `br-hidden-paper-bse67fnm`)
+- **Default Production Branch**: `production` — **NEVER run staging migrations against `production`!**
+
+1. From Neon Console → `NOVARA-DEV` → Branch **`staging`** (`br-hidden-paper-bse67fnm`), obtain:
+   - **Pooled connection string** (`-pooler.` host, `?sslmode=require`) → `DATABASE_URL` (Vercel staging & Render `novara-api`).
+   - **Direct / unpooled connection string** → `DATABASE_URL_UNPOOLED` (for local Drizzle migration CLI execution only).
+2. Apply migrations `0000`–`0002` exclusively against `staging` from your local shell (never commit connection strings):
    ```powershell
-   $env:DATABASE_URL_UNPOOLED = "postgresql://..."
+   $env:DATABASE_URL_UNPOOLED = "<NOVARA-DEV staging direct URL>"
+   $env:DATABASE_URL = "<NOVARA-DEV staging pooled URL>"
    npm run db:migrate
+   npm run db:seed-editorial
    ```
-4. **Backup & Recovery**: Enable Neon Point-in-Time Restore (PITR) history window matching your RPO, plus scheduled logical exports (`pg_dump`) to a private encrypted bucket. Before destructive schema changes, create a Neon branch to test migrations safely.
+3. **Legacy Data Protection**: Do **NOT** run `npm run db:import-local` automatically. Inspect `.novara-data/` inventory via `npm run db:import-local -- --dry-run --legacy-owner=spectar` first and wait for explicit approval after staging schema verification.
 
 ---
 
-## 3. Object Storage (Cloudflare R2 / AWS S3 / Backblaze B2)
-1. Create **two buckets** (e.g., `novara-media-dev`, `novara-media-prod`) with **private default ACL** — never expose `/epub/` or `/manuscript/` publicly.
-2. Create an API key scoped only to that bucket and configure:
-   - `STORAGE_PROVIDER` (`r2` | `s3` | `b2`)
-   - `STORAGE_BUCKET`, `STORAGE_ENDPOINT`, `STORAGE_REGION`
-   - `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`
-3. `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner` are already installed for `apps/server` and `apps/worker` (with `@novara/storage/light` handling Next.js BFF SigV4 presigns). Populate the `STORAGE_*` variables in Render & Vercel to activate live presigned PUT/GET URLs.
+## 3. Object Storage Status (Cloud Storage Deferred / Optional)
+- **Cloudflare R2 is intentionally skipped** in Phase 4 staging to avoid billing/payment authorization.
+- `STORAGE_PROVIDER=disabled` is configured across `render.yaml` and `.env.example` templates.
+- `/api/storage/presign`, `/api/storage/complete`, and `/api/v1/storage/*` fail closed with HTTP `503` while leaving `/api/health` and `/ready` operational (`database.connected = true`, `storage.configured = false`).
+- **Personal offline archives** continue working in browser IndexedDB (plus local EPUB generation/export in-browser). Never store permanent user files on Render's ephemeral container filesystem.
+- **Future Option — Vercel Blob**: Vercel Hobby supports Blob stores (including authenticated Private Stores via `@vercel/blob >= 2.3.0`) without credit card billing and enforces hard usage limits instead of overage charges, though Hobby is restricted to personal non-commercial projects and requires migrating away from S3 presigned URLs. Not integrated for this phase.
 
 ---
 
-## 4. Render (`novara-api` & `novara-worker`)
-1. In Render Dashboard → **New → Blueprint**, connect your GitHub repository. Render reads `render.yaml`.
-2. Do **NOT** provision Render's expiring free PostgreSQL database.
-3. Populate every `sync: false` variable separately for Staging and Production:
-   - `DATABASE_URL` (Neon pooled URL)
-   - `DATABASE_URL_UNPOOLED` (Neon direct URL — `novara-api` only if running migrations there)
-   - `ALLOWED_ORIGINS` (exact Vercel production + preview domains, comma-separated)
-   - `STORAGE_*` credentials
-4. Verify after deploy:
+## 4. Render (`novara-api` Free Tier Active; `novara-worker` Deferred)
+1. In Render Dashboard → **New → Blueprint**, connect `darshilvrana/NOVARA` on branch `cloud-staging` using `render.yaml`.
+2. Only **`novara-api`** (`plan: free`, `$0/mo`, region `singapore`) is active in `render.yaml`.
+3. Set `sync: false` variables on `novara-api` (no R2 keys required):
+   - `DATABASE_URL`: Neon `NOVARA-DEV` `staging` pooled URL
+   - `ALLOWED_ORIGINS`: exact `https://novara-staging.vercel.app` URL (once assigned)
+4. **Render Free Limitations**:
+   - Sleeps after ~15 minutes of inactivity; first request after idle experiences cold-start latency (~30–60s).
+   - Shared 750 free instance-hours/month.
+   - Ephemeral container filesystem.
+5. **Deferred Background Worker (`novara-worker`)**:
+   - `apps/worker` and `apps/worker/Dockerfile` remain intact and verified locally, and the commented spec stays in `render.yaml`.
+   - Render has no free tier for background workers (minimum `starter` `$7/mo`), so cloud provisioning is deferred until explicitly approved.
+   - **Impact without cloud worker**: Express/Next.js job creation & database queueing work, and existing library/reader/catalog/community routes work, but queued server-side scraping jobs will remain `pending` in PostgreSQL until processed by a running worker (`npm run dev:worker` locally or future Render worker).
+6. Verify after deploy:
    - `GET https://<novara-api>.onrender.com/health` → `200 { ok: true }`
-   - `GET https://<novara-api>.onrender.com/ready` → `200 { ok: true, database: { connected: true } }`
-   - Check `novara-worker` logs for `worker_loop_started`.
-5. Set `WORKER_ENABLE_PLAYWRIGHT=true` **only** after upgrading the worker Dockerfile to a Playwright image on a Standard+ instance with sufficient RAM.
+   - `GET https://<novara-api>.onrender.com/ready` → `200 { ok: true, database: { connected: true }, storage: { provider: "unconfigured", configured: false } }`
 
 ---
 
-## 5. Vercel (Next.js Frontend)
-1. Import the GitHub repository in Vercel.
-2. **Root Directory**: `.` (uses `vercel.json`: `npm ci` + `npm run build`).
-3. Configure environment variables separately for **Preview** and **Production**:
-   - `DATABASE_URL` (Neon pooled URL)
-   - `NEXT_PUBLIC_API_BASE_URL` (`https://<novara-api>.onrender.com`)
-   - `NEXT_PUBLIC_STORAGE_PUBLIC_BASE_URL` (optional public cover CDN)
-4. Verify custom domains and add them to Render's `ALLOWED_ORIGINS`.
-
----
-
-## 6. Post-Deploy Smoke Checks
-- Confirm `GET /api/v1/catalog` and `GET /api/v1/catalog/:slug` return metadata only for `external_discovery` entries.
-- Confirm submitting an archive job returns `202 Accepted` immediately while `novara-worker` claims and processes the row asynchronously.
-- Confirm restarting `novara-worker` mid-job recovers stale locks automatically via `heartbeat_at`.
-- Confirm cross-user access to another user's archive job returns `404`.
+## 5. Vercel Staging (`novara-staging`)
+1. Create a **brand-new, separate** Vercel project named **`novara-staging`** from `darshilvrana/NOVARA` (never overwrite or reuse any existing production project).
+2. In Vercel Project Settings → **Git** → **Production Branch**, set the project branch to **`cloud-staging`** (Root Directory `.`; uses `vercel.json`: `npm ci` + `npm run build`).
+3. Configure staging environment variables on `novara-staging` (no R2 vars, no `NEXT_PUBLIC_` secrets):
+   - `DATABASE_URL`: Neon `NOVARA-DEV` `staging` pooled URL
+   - `STORAGE_PROVIDER`: `disabled`
+   - `SESSION_COOKIE_NAME`: `novara_session`
+   - `NEXT_PUBLIC_API_BASE_URL`: `https://<novara-api>.onrender.com` (set only once Render API URL is confirmed)
+   - `ALLOWED_ORIGINS`: exact assigned `https://<novara-staging-domain>` URL
+4. Verify custom/assigned staging domain matches `ALLOWED_ORIGINS` on both Vercel and Render `novara-api`.

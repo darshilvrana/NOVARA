@@ -10,6 +10,9 @@ const nextConfig: NextConfig = {
     "@novara/validation",
   ],
   async rewrites() {
+    if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
+      return [];
+    }
     return {
       beforeFiles: [],
       afterFiles: [],

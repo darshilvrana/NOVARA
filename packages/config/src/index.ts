@@ -91,7 +91,9 @@ export function loadObjectStorageConfig(env: NodeJS.ProcessEnv = process.env): O
   const secretAccessKey = env.STORAGE_SECRET_ACCESS_KEY?.trim() || null;
   const rawProvider = env.STORAGE_PROVIDER?.trim().toLowerCase();
 
-  const configured = Boolean(bucket && accessKeyId && secretAccessKey);
+  const explicitlyDisabled =
+    rawProvider === "disabled" || rawProvider === "none" || rawProvider === "unconfigured";
+  const configured = !explicitlyDisabled && Boolean(bucket && accessKeyId && secretAccessKey);
   const provider: ObjectStorageConfig["provider"] = !configured
     ? "unconfigured"
     : rawProvider === "r2" || rawProvider === "b2" || rawProvider === "s3"

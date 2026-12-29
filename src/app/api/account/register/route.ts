@@ -170,7 +170,16 @@ export async function POST(request: Request) {
     annualNovels: 12,
     updatedAt: now,
   });
-  writeAccountDB(db);
+  const persisted = writeAccountDB(db);
+  if (!persisted) {
+    return NextResponse.json(
+      {
+        error:
+          "Account registration is unavailable on this deployment until the PostgreSQL database (DATABASE_URL) is connected.",
+      },
+      { status: 503 }
+    );
+  }
 
   emitNotification({
     userId: user.id,
