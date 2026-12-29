@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import crypto from "node:crypto";
 import { eq, gt, and } from "drizzle-orm";
-import { loadServerConfig } from "@novara/config";
+import { loadServerConfig, redactSecret } from "@novara/config";
 import { createServerlessDb, userSessions, users } from "@novara/database";
 import { createLogger, type SafeUserSummary } from "@novara/shared";
 
@@ -144,7 +144,7 @@ export function errorHandler(err: unknown, req: AuthedRequest, res: Response, _n
       },
     });
   }
-  logger.error("unhandled_error", { requestId: req.requestId, error: message });
+  logger.error("unhandled_error", { requestId: req.requestId, error: redactSecret(message) });
   res.status(500).json({
     error: {
       code: "INTERNAL_ERROR",

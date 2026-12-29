@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
+import { redactSecret } from "@novara/config";
 import { isStorageConfigured } from "@novara/storage/light";
 import { getNeonDb, isPostgresEnabled } from "@/lib/db/neon";
 
@@ -19,7 +20,7 @@ export async function GET() {
       dbLatencyMs = Date.now() - started;
     } catch (err) {
       dbLatencyMs = Date.now() - started;
-      dbError = err instanceof Error ? err.message : "Database ping failed";
+      dbError = err instanceof Error ? redactSecret(err.message) : "Database ping failed";
     }
   }
 

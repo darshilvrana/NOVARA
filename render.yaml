@@ -1,39 +1,39 @@
-# Render Blueprint for NOVARA Free-First Cloud Staging
-# Repository: darshilvrana/NOVARA | Branch: cloud-staging (Staging ONLY — NEVER Production)
-# Primary DB: Neon NOVARA-DEV (staging branch br-hidden-paper-bse67fnm, DB: novara, AWS Singapore)
+# Render Blueprint for NOVARA Official Production API
+# Repository: darshilvrana/NOVARA | Branch: main (Official Production Branch)
+# Primary DB: Neon NOVARA-DEV default "production" branch (PostgreSQL 18, DB: novara, Singapore)
 #
 # Service Decisions (Free-First Policy):
-#   - novara-api: Active on Render Free tier ($0/mo; sleeps after 15m idle; cold start ~30-60s).
+#   - novara-api: Active on Render Free tier ($0/mo; sleeps after ~15m idle; cold start ~30-60s).
 #   - novara-worker: DEFERRED. Render background workers have NO free tier (min Starter $7/mo).
 #     Do NOT uncomment or deploy novara-worker without explicit user billing approval.
-#   - Cloud Object Storage (R2/S3): DEFERRED (STORAGE_PROVIDER=disabled). Personal offline archives use IndexedDB.
+#   - Cloud Object Storage (R2/S3): DISABLED (STORAGE_PROVIDER=disabled). Offline archives use IndexedDB.
 
 services:
   - type: web
     name: novara-api
-    branch: cloud-staging
+    branch: main
     runtime: docker
     dockerfilePath: ./apps/server/Dockerfile
     dockerContext: .
-    plan: free # $0/mo; sleeps after 15m inactivity. Do NOT upgrade without approval.
+    plan: free # $0/mo; sleeps after ~15m inactivity. Do NOT upgrade without approval.
     region: singapore # Aligned with Neon NOVARA-DEV (AWS Asia Pacific 1 / Singapore)
     healthCheckPath: /health
     autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 4000
+      - key: HOST
+        value: 0.0.0.0
       - key: TRUST_PROXY
         value: "true"
       - key: DATABASE_URL
-        sync: false # NOVARA-DEV staging branch (br-hidden-paper-bse67fnm) POOLED URL (?sslmode=require)
+        sync: false # Neon NOVARA-DEV "production" branch POOLED URL (?sslmode=require)
       - key: ALLOWED_ORIGINS
-        sync: false # Exact https://novara-staging.vercel.app staging origin(s), comma-separated
+        sync: false # Exact production Vercel origin (e.g. https://novara-staging.vercel.app)
       - key: SESSION_COOKIE_NAME
         value: novara_session
       - key: STORAGE_PROVIDER
-        value: disabled # Cloud object storage deferred (no R2 / no billing). Returns 503 safely.
+        value: disabled # Cloud object storage disabled (no R2 / no billing). Returns 503 safely.
 
 # ── DEFERRED WORKER SERVICE (DO NOT ACTIVATE WITHOUT EXPLICIT USER APPROVAL) ──
 # Background workers on Render require at least plan: starter ($7/mo).
@@ -41,7 +41,7 @@ services:
 #
 #  - type: worker
 #    name: novara-worker
-#    branch: cloud-staging
+#    branch: main
 #    runtime: docker
 #    dockerfilePath: ./apps/worker/Dockerfile
 #    dockerContext: .
@@ -54,7 +54,7 @@ services:
 #      - key: PORT
 #        value: 4100
 #      - key: DATABASE_URL
-#        sync: false # NOVARA-DEV staging branch POOLED URL
+#        sync: false # Neon NOVARA-DEV "production" branch POOLED URL
 #      - key: WORKER_MAX_CONCURRENT_JOBS
 #        value: "2"
 #      - key: WORKER_POLL_INTERVAL_MS

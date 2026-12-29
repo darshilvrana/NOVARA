@@ -3,7 +3,7 @@ import { drizzle as drizzleNeonHttp } from "drizzle-orm/neon-http";
 import { drizzle as drizzleNeonPool } from "drizzle-orm/neon-serverless";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { Pool as PgPool } from "pg";
-import { requireDatabaseUrl, loadDatabaseConfig } from "@novara/config";
+import { requireDatabaseUrl, loadDatabaseConfig, redactSecret } from "@novara/config";
 import * as schema from "./schema";
 
 export type NovaraDatabase = ReturnType<typeof createServerlessDb>;
@@ -66,7 +66,7 @@ export async function checkDatabaseHealth(): Promise<{
       connected: false,
       isPooled: cfg.isPooled,
       latencyMs: Date.now() - started,
-      error: err instanceof Error ? err.message : "Database connectivity failed",
+      error: err instanceof Error ? redactSecret(err.message) : "Database connectivity failed",
     };
   }
 }

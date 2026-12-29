@@ -13,7 +13,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --tsconfig tsconfig.json src/migrate.ts",
+    "db:migrate": "tsx --tsconfig tsconfig.json src/migrate.ts --env=production",
+    "db:migrate:backup": "tsx --tsconfig tsconfig.json src/migrate.ts --env=backup",
+    "db:verify": "tsx --tsconfig tsconfig.json src/verify-staging.ts --env=production",
+    "db:verify:backup": "tsx --tsconfig tsconfig.json src/verify-staging.ts --env=backup",
     "db:import-local": "tsx --tsconfig tsconfig.json src/migrate-local.ts",
     "db:studio": "drizzle-kit studio"
   },
