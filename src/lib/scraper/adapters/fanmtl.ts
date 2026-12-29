@@ -32,6 +32,15 @@ export class FanMTLAdapter implements SiteAdapter {
     content: true,
     requiresBrowserFallback: true,
   };
+  readonly compatibility = {
+    state: "partial_availability" as const,
+    label: "Partial Availability",
+    reason: "Metadata and server-rendered chapters work directly; dynamically expanded chapter lists may be incomplete without a dedicated worker.",
+    alternatives: [
+      "Import missing chapters via EPUB/HTML/TXT file import",
+      "Paste authorized chapter text directly into your private archive",
+    ],
+  };
 
   matchUrl(url: string): boolean {
     return /fanmtl\.com/i.test(url);

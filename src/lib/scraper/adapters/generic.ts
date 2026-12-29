@@ -33,6 +33,15 @@ export class GenericAdapter implements SiteAdapter {
     content: true,
     requiresBrowserFallback: true,
   };
+  readonly compatibility = {
+    state: "unsupported" as const,
+    label: "Heuristic Fallback",
+    reason: "No dedicated adapter exists for this domain. Extraction is best-effort for simple public HTML pages only.",
+    alternatives: [
+      "Import an authorized EPUB, HTML, or TXT file directly in-browser",
+      "Paste authorized chapter text into Guided Import or EPUB 3 Studio",
+    ],
+  };
 
   matchUrl(): boolean {
     return true;

@@ -1,14 +1,17 @@
 import * as cheerio from "cheerio";
 import { validateSafeUrl, SSRFError } from "./ssrf-guard";
+import type { SourceAccessCode } from "./types";
 
 export class FetchBlockedError extends Error {
   status: number;
   blocked: boolean;
-  constructor(message: string, status: number, blocked = true) {
+  code: SourceAccessCode;
+  constructor(message: string, status: number, blocked = true, code: SourceAccessCode = "network_error") {
     super(message);
     this.name = "FetchBlockedError";
     this.status = status;
     this.blocked = blocked;
+    this.code = code;
   }
 }
 
@@ -81,12 +84,13 @@ export async function fetchHtmlSafely(
     } catch (err) {
       clearTimeout(timer);
       if (err instanceof Error && err.name === "AbortError") {
-        throw new FetchBlockedError(`Request timed out after ${timeoutMs}ms`, 504, false);
+        throw new FetchBlockedError(`Request timed out after ${timeoutMs}ms`, 504, false, "timeout");
       }
       throw new FetchBlockedError(
         err instanceof Error ? err.message : "Network error while fetching URL",
         502,
-        false
+        false,
+        "network_error"
       );
     } finally {
       clearTimeout(timer);
@@ -107,32 +111,43 @@ export async function fetchHtmlSafely(
         throw new FetchBlockedError(
           "Source redirected to a sign-in page — login-gated content is not bypassed.",
           401,
-          true
+          true,
+          "login_required"
         );
       }
       currentUrl = (await validateSafeUrl(nextUrl)).href;
       continue;
     }
 
+    if (res.status === 401) {
+      throw new FetchBlockedError(
+        "Source requires sign-in (HTTP 401). NOVARA never bypasses authentication or collects site credentials.",
+        401,
+        true,
+        "login_required"
+      );
+    }
     if (res.status === 403 || res.status === 451) {
       throw new FetchBlockedError(
         `Source denied automated access (HTTP ${res.status}). Respecting access restrictions.`,
         res.status,
-        true
+        true,
+        "anti_bot"
       );
     }
     if (res.status === 429) {
       throw new FetchBlockedError(
         "Source rate-limited the request (HTTP 429). Wait before retrying.",
         429,
-        true
+        true,
+        "rate_limited"
       );
     }
     if (res.status === 404) {
-      throw new FetchBlockedError("Page not found (HTTP 404).", 404, false);
+      throw new FetchBlockedError("Page not found (HTTP 404).", 404, false, "not_found");
     }
     if (!res.ok) {
-      throw new FetchBlockedError(`Source returned HTTP ${res.status}.`, res.status, false);
+      throw new FetchBlockedError(`Source returned HTTP ${res.status}.`, res.status, false, "network_error");
     }
 
     const contentLength = Number(res.headers.get("content-length") || 0);
@@ -185,7 +200,8 @@ export async function fetchHtmlSafely(
       throw new FetchBlockedError(
         "Source presented an anti-bot or human-verification challenge. Automated retrieval stopped.",
         403,
-        true
+        true,
+        "anti_bot"
       );
     }
 

@@ -1,5 +1,31 @@
 export type AdapterStatus = "healthy" | "degraded" | "untested" | "blocked";
 
+export type SourceCompatibilityState =
+  | "supported_accessible"
+  | "supported_login_restricted"
+  | "unsupported"
+  | "temporarily_unavailable"
+  | "metadata_only_chapters_unavailable"
+  | "partial_availability"
+  | "layout_changed";
+
+export type SourceAccessCode =
+  | "login_required"
+  | "anti_bot"
+  | "rate_limited"
+  | "not_found"
+  | "timeout"
+  | "layout_changed"
+  | "network_error"
+  | "unsupported_content";
+
+export interface AdapterCompatibility {
+  state: SourceCompatibilityState;
+  label: string;
+  reason: string;
+  alternatives: string[];
+}
+
 export interface AdapterCapabilities {
   metadata: boolean;
   chapters: boolean;
@@ -26,6 +52,7 @@ export interface AdapterInfo {
   description: string;
   domains: string[];
   capabilities: AdapterCapabilities;
+  compatibility: AdapterCompatibility;
   isGeneric: boolean;
   health?: SourceHealth;
 }

@@ -31,6 +31,12 @@ export class WuxiaBoxAdapter implements SiteAdapter {
     content: true,
     requiresBrowserFallback: false,
   };
+  readonly compatibility = {
+    state: "supported_accessible" as const,
+    label: "Supported & Accessible",
+    reason: "Dedicated server-rendered adapter with paginated chapter discovery and content extraction.",
+    alternatives: [],
+  };
 
   matchUrl(url: string): boolean {
     return /wuxiabox\.(com|net)/i.test(url);

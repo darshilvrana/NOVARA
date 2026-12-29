@@ -1,6 +1,7 @@
 import type { CheerioAPI } from "cheerio";
 import type {
   AdapterCapabilities,
+  AdapterCompatibility,
   DiscoveredChapter,
   ExtractedChapterContent,
   ExtractedMetadata,
@@ -12,6 +13,7 @@ export interface SiteAdapter {
   readonly description: string;
   readonly domains: string[];
   readonly capabilities: AdapterCapabilities;
+  readonly compatibility?: AdapterCompatibility;
   readonly isGeneric: boolean;
 
   matchUrl(url: string): boolean;

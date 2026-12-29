@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { RefreshCw, ArrowUpRight, Play, Pause, RotateCcw, Trash2, ListChecks } from "lucide-react";
+import { RefreshCw, ArrowUpRight, Play, Pause, RotateCcw, Trash2, ListChecks, Info } from "lucide-react";
 import { ArchiverShell } from "@/components/archiver/ArchiverShell";
 import { archiveAPI } from "@/lib/archive/api-client";
 import type { ArchiveJobSummary } from "@/lib/scraper/types";
@@ -54,6 +54,14 @@ export default function ArchiverJobsPage() {
         </Button>
       }
     >
+      {jobs.some((j) => j.status === "pending") && (
+        <div className="rounded-2xl bg-gold/10 border border-gold/30 px-5 py-3.5 text-xs text-text-secondary flex items-start gap-3">
+          <Info size={16} className="text-gold shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong className="text-text-primary">Queued jobs require a running worker:</strong> On Vercel without a deployed background worker, PostgreSQL jobs stay <code className="font-mono text-gold">pending</code> until processed locally (<code className="font-mono">npm run dev:worker</code>) or by a future dedicated worker. You can also import EPUB/HTML/TXT files or paste chapters directly inside <Link href="/archiver/new?tab=file" className="text-cyan underline">Guided Import</Link>.
+          </p>
+        </div>
+      )}
       {loading ? (
         <div className="text-sm text-text-muted">Loading jobs…</div>
       ) : jobs.length === 0 ? (

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { PlusCircle, BookMarked, FileDown, ShieldCheck, ArrowUpRight } from "lucide-react";
+import { PlusCircle, FileDown, ShieldCheck, ArrowUpRight, FileUp, ClipboardPaste, Info } from "lucide-react";
 import { ArchiverShell } from "@/components/archiver/ArchiverShell";
 import { ArchiverWorkspace } from "@/components/home/ArchiverWorkspace";
 import { archiveAPI } from "@/lib/archive/api-client";
@@ -49,8 +49,11 @@ export default function ArchiverHubPage() {
           <Link href="/archiver/new">
             <Button size="sm"><PlusCircle size={14} /> Guided Import</Button>
           </Link>
-          <Link href="/library">
-            <Button size="sm" variant="glass"><BookMarked size={14} /> My Library</Button>
+          <Link href="/archiver/new?tab=file">
+            <Button size="sm" variant="glass"><FileUp size={14} /> Import File</Button>
+          </Link>
+          <Link href="/archiver/new?tab=paste">
+            <Button size="sm" variant="glass"><ClipboardPaste size={14} /> Paste Chapters</Button>
           </Link>
           <Link href="/epub">
             <Button size="sm" variant="outline"><FileDown size={14} /> EPUB 3 Studio</Button>
@@ -58,6 +61,13 @@ export default function ArchiverHubPage() {
         </>
       }
     >
+      {/* Architecture & Privacy Disclosure */}
+      <div className="rounded-2xl bg-cyan/6 border border-cyan/25 px-5 py-3.5 text-xs text-text-secondary flex items-start gap-3">
+        <Info size={16} className="text-cyan shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong className="text-text-primary">Private Offline-First Mode:</strong> Personal chapters, EPUB/HTML/TXT imports, and generated EPUB 3 files live privately in your browser&apos;s IndexedDB (cloud object storage is disabled). No separate cloud background worker is deployed on Vercel yet — server-queued URL jobs remain <code className="font-mono text-cyan">pending</code> until processed by a worker.
+        </p>
+      </div>
       {/* Coverage KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="panel p-5">
@@ -106,18 +116,23 @@ export default function ArchiverHubPage() {
                 <span className="font-medium text-sm text-text-primary">{a.name}</span>
                 <Badge
                   tone={
-                    a.health?.status === "healthy"
+                    a.compatibility?.state === "supported_accessible"
                       ? "success"
-                      : a.health?.status === "blocked"
+                      : a.compatibility?.state === "supported_login_restricted" ||
+                        a.compatibility?.state === "temporarily_unavailable"
                       ? "danger"
-                      : a.health?.status === "degraded"
+                      : a.compatibility?.state === "partial_availability" ||
+                        a.compatibility?.state === "layout_changed"
                       ? "gold"
                       : "neutral"
                   }
                 >
-                  {a.health?.status ?? "untested"}
+                  {a.compatibility?.label ?? a.health?.status ?? "untested"}
                 </Badge>
               </div>
+              <p className="text-[11px] text-text-muted leading-snug line-clamp-2">
+                {a.compatibility?.reason ?? a.description}
+              </p>
               <p className="text-[11px] font-mono text-text-muted truncate">{a.domains.join(", ")}</p>
               {a.health && a.health.totalAttempts > 0 && (
                 <p className="text-[10px] font-mono text-text-secondary">

@@ -792,6 +792,17 @@ export function ArchiverWorkspace({ hideHeader = false }: { hideHeader?: boolean
                     <AlertTriangle size={14} /> {fileError}
                   </div>
                 )}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bg border border-border-glass px-4 py-3 text-xs text-text-secondary">
+                  <span>Have an authorized EPUB, HTML, Markdown, or chapter text file?</span>
+                  <div className="flex flex-wrap gap-2">
+                    <Link href="/archiver/new?tab=file">
+                      <Button size="sm" variant="glass">Import EPUB / HTML / TXT</Button>
+                    </Link>
+                    <Link href="/archiver/new?tab=paste">
+                      <Button size="sm" variant="outline">Paste Chapters</Button>
+                    </Link>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -813,6 +824,7 @@ export function ArchiverWorkspace({ hideHeader = false }: { hideHeader?: boolean
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {adapters.map((a) => {
                     const status = a.health?.status ?? "untested";
+                    const cState = a.compatibility?.state;
                     return (
                       <div
                         key={a.id}
@@ -829,20 +841,24 @@ export function ArchiverWorkspace({ hideHeader = false }: { hideHeader?: boolean
                           </div>
                           <Badge
                             tone={
-                              status === "healthy"
+                              cState === "supported_accessible" || status === "healthy"
                                 ? "success"
-                                : status === "blocked"
+                                : cState === "supported_login_restricted" ||
+                                  cState === "temporarily_unavailable" ||
+                                  status === "blocked"
                                 ? "danger"
-                                : status === "degraded"
+                                : cState === "partial_availability" ||
+                                  cState === "layout_changed" ||
+                                  status === "degraded"
                                 ? "gold"
                                 : "neutral"
                             }
                           >
-                            {status}
+                            {a.compatibility?.label ?? status}
                           </Badge>
                         </div>
                         <p className="text-xs text-text-secondary leading-relaxed">
-                          {a.description}
+                          {a.compatibility?.reason ?? a.description}
                         </p>
                         <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-text-muted">
                           {a.capabilities.pagination && <Badge tone="arcane">Paginated TOC</Badge>}

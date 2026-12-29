@@ -150,6 +150,18 @@ export default function ArchiveDetailPage() {
         </div>
       )}
 
+      {job.status === "pending" && (
+        <div className="rounded-xl bg-gold/10 border border-gold/30 px-4 py-3 text-xs text-text-secondary leading-relaxed">
+          <strong className="text-text-primary">Pending worker execution:</strong> This job is saved in the database queue and waits for a running worker (<code className="font-mono">npm run dev:worker</code> locally or a future dedicated worker). For immediate offline archiving on Vercel, use <Link href="/archiver/new?tab=file" className="text-cyan underline">EPUB/HTML/TXT Import</Link> or <Link href="/archiver/new?tab=paste" className="text-cyan underline">Paste Chapters</Link>.
+        </div>
+      )}
+
+      {job.error && (
+        <div className="rounded-xl bg-danger/10 border border-danger/30 px-4 py-3 text-xs text-danger leading-relaxed">
+          <strong>Job Error:</strong> {job.error}
+        </div>
+      )}
+
       {/* Summary bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="panel p-5"><p className="text-[10px] font-mono uppercase text-text-muted">Status</p><div className="mt-2"><Badge tone={job.status === "completed" ? "success" : job.status === "failed" ? "danger" : "cyan"}>{job.status}</Badge></div></div>

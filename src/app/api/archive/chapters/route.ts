@@ -31,10 +31,12 @@ export async function POST(request: Request) {
 
   const usePg = isPostgresEnabled();
   let adapterId = "unknown";
+  let detectedInfo: ReturnType<typeof detectAdapter>["info"] | null = null;
   try {
     const safeUrl = await validateSafeUrl(body.url);
-    const { adapter } = detectAdapter(safeUrl.href);
+    const { adapter, info } = detectAdapter(safeUrl.href);
     adapterId = adapter.id;
+    detectedInfo = info;
 
     const rawChapters = await adapter.discoverChapters(safeUrl.href);
     const normalized = normalizeChapters(
@@ -66,7 +68,12 @@ export async function POST(request: Request) {
       if (usePg) await recordAdapterOutcomeInDb(getNeonDb(), adapterId, "chapters", false, message, err.blocked);
       else recordAdapterOutcome(adapterId, "chapters", false, message, err.blocked);
       return NextResponse.json(
-        { error: message, blocked: err.blocked },
+        {
+          error: message,
+          blocked: err.blocked,
+          code: err.code,
+          adapter: detectedInfo,
+        },
         { status: err.status >= 400 && err.status < 600 ? err.status : 502 }
       );
     }

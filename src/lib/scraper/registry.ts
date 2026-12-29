@@ -33,10 +33,50 @@ function loadHealthMap(): Record<string, SourceHealth> {
   return readJsonFile<Record<string, SourceHealth>>(HEALTH_FILE, {});
 }
 
+function buildCompatibility(adapter: SiteAdapter, health: SourceHealth) {
+  if (adapter.compatibility) {
+    // Never mask explicit login restrictions as healthy
+    if (adapter.compatibility.state === "supported_login_restricted") {
+      return adapter.compatibility;
+    }
+    if (health.status === "blocked") {
+      return {
+        ...adapter.compatibility,
+        state: "temporarily_unavailable" as const,
+        label: "Access Restricted / Blocked",
+        reason: health.lastError || adapter.compatibility.reason,
+        alternatives:
+          adapter.compatibility.alternatives.length > 0
+            ? adapter.compatibility.alternatives
+            : [
+                "Import an authorized EPUB, HTML, or TXT file directly into IndexedDB",
+                "Paste authorized chapter text in Guided Import",
+              ],
+      };
+    }
+    if (health.status === "degraded") {
+      return {
+        ...adapter.compatibility,
+        state: "layout_changed" as const,
+        label: "Extraction Issues Reported",
+        reason: health.lastError || adapter.compatibility.reason,
+      };
+    }
+    return adapter.compatibility;
+  }
+  return {
+    state: adapter.isGeneric ? ("unsupported" as const) : ("supported_accessible" as const),
+    label: adapter.isGeneric ? "Heuristic Fallback" : "Supported",
+    reason: adapter.description,
+    alternatives: [],
+  };
+}
+
 export function detectAdapter(url: string): { adapter: SiteAdapter; info: AdapterInfo } {
   const healthMap = loadHealthMap();
   for (const adapter of ADAPTERS) {
     if (adapter.matchUrl(url)) {
+      const health = healthMap[adapter.id] ?? defaultHealth(adapter.id);
       return {
         adapter,
         info: {
@@ -45,13 +85,15 @@ export function detectAdapter(url: string): { adapter: SiteAdapter; info: Adapte
           description: adapter.description,
           domains: adapter.domains,
           capabilities: adapter.capabilities,
+          compatibility: buildCompatibility(adapter, health),
           isGeneric: adapter.isGeneric,
-          health: healthMap[adapter.id] ?? defaultHealth(adapter.id),
+          health,
         },
       };
     }
   }
   const fallback = ADAPTERS[ADAPTERS.length - 1];
+  const health = healthMap[fallback.id] ?? defaultHealth(fallback.id);
   return {
     adapter: fallback,
     info: {
@@ -60,23 +102,28 @@ export function detectAdapter(url: string): { adapter: SiteAdapter; info: Adapte
       description: fallback.description,
       domains: fallback.domains,
       capabilities: fallback.capabilities,
+      compatibility: buildCompatibility(fallback, health),
       isGeneric: true,
-      health: healthMap[fallback.id] ?? defaultHealth(fallback.id),
+      health,
     },
   };
 }
 
 export function listAdapters(): AdapterInfo[] {
   const healthMap = loadHealthMap();
-  return ADAPTERS.map((a) => ({
-    id: a.id,
-    name: a.name,
-    description: a.description,
-    domains: a.domains,
-    capabilities: a.capabilities,
-    isGeneric: a.isGeneric,
-    health: healthMap[a.id] ?? defaultHealth(a.id),
-  }));
+  return ADAPTERS.map((a) => {
+    const health = healthMap[a.id] ?? defaultHealth(a.id);
+    return {
+      id: a.id,
+      name: a.name,
+      description: a.description,
+      domains: a.domains,
+      capabilities: a.capabilities,
+      compatibility: buildCompatibility(a, health),
+      isGeneric: a.isGeneric,
+      health,
+    };
+  });
 }
 
 export function recordAdapterOutcome(

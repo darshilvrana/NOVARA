@@ -11,11 +11,15 @@ import type {
 export class ArchiveAPIError extends Error {
   status: number;
   blocked: boolean;
-  constructor(message: string, status: number, blocked = false) {
+  code?: string;
+  adapter?: AdapterInfo;
+  constructor(message: string, status: number, blocked = false, code?: string, adapter?: AdapterInfo) {
     super(message);
     this.name = "ArchiveAPIError";
     this.status = status;
     this.blocked = blocked;
+    this.code = code;
+    this.adapter = adapter;
   }
 }
 
@@ -32,7 +36,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ArchiveAPIError(
       typeof data.error === "string" ? data.error : `Request failed (HTTP ${res.status})`,
       res.status,
-      Boolean(data.blocked)
+      Boolean(data.blocked),
+      typeof data.code === "string" ? data.code : undefined,
+      data.adapter && typeof data.adapter === "object" ? (data.adapter as AdapterInfo) : undefined
     );
   }
   return data as T;
