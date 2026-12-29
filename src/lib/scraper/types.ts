@@ -46,8 +46,25 @@ export interface SourceHealth {
   totalFailures: number;
 }
 
+export type ExtractionLayer =
+  | "http_cheerio"
+  | "playwright_browser"
+  | "generic_heuristic"
+  | "file_import"
+  | "user_paste";
+
+export interface ExtractionConfidence {
+  score: number; // 0..100
+  level: "high" | "medium" | "low" | "rejected";
+  signals: string[];
+  warnings: string[];
+  needsBrowserRendering: boolean;
+  rejectedReason?: string;
+}
+
 export interface AdapterInfo {
   id: string;
+  version: string;
   name: string;
   description: string;
   domains: string[];
@@ -75,6 +92,7 @@ export interface DiscoveredChapter {
   number: number;
   title: string;
   url: string;
+  volume?: string | null;
 }
 
 export interface ExtractedChapterContent {
@@ -98,9 +116,13 @@ export interface ChapterDiscoveryResult {
   total: number;
   duplicatesRemoved: number;
   missingNumbers: number[];
+  volumes?: string[];
   canonicalUrl: string;
   adapterId: string;
   adapterName: string;
+  extractionLayer?: ExtractionLayer;
+  confidence?: ExtractionConfidence;
+  executionMode?: "local-browser-available" | "serverless-http-only";
 }
 
 export type JobStatus =

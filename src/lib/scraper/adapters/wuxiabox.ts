@@ -20,6 +20,7 @@ import {
  */
 export class WuxiaBoxAdapter implements SiteAdapter {
   readonly id = "wuxiabox";
+  readonly version = "3.0.0";
   readonly name = "WuxiaBox";
   readonly description = "Wuxia & Xianxia web novels with paginated chapter discovery";
   readonly domains = ["wuxiabox.com", "wuxiabox.net"];

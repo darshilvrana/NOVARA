@@ -113,7 +113,10 @@ export default function ArchiverHubPage() {
           {adapters.map((a) => (
             <div key={a.id} className="rounded-xl bg-bg border border-border-glass p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-sm text-text-primary">{a.name}</span>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="font-medium text-sm text-text-primary truncate">{a.name}</span>
+                  <span className="text-[10px] font-mono text-text-muted">v{a.version}</span>
+                </div>
                 <Badge
                   tone={
                     a.compatibility?.state === "supported_accessible"

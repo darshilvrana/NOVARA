@@ -72,6 +72,21 @@ function buildCompatibility(adapter: SiteAdapter, health: SourceHealth) {
   };
 }
 
+/**
+ * Register a custom source adapter at runtime (inserted ahead of GenericAdapter fallback)
+ * so new novel websites can be added without modifying the central extraction engine.
+ */
+export function registerAdapter(adapter: SiteAdapter): void {
+  const existingIdx = ADAPTERS.findIndex((a) => a.id === adapter.id);
+  if (existingIdx >= 0) {
+    ADAPTERS[existingIdx] = adapter;
+    return;
+  }
+  const genericIdx = ADAPTERS.findIndex((a) => a.isGeneric);
+  if (genericIdx >= 0) ADAPTERS.splice(genericIdx, 0, adapter);
+  else ADAPTERS.push(adapter);
+}
+
 export function detectAdapter(url: string): { adapter: SiteAdapter; info: AdapterInfo } {
   const healthMap = loadHealthMap();
   for (const adapter of ADAPTERS) {
@@ -81,6 +96,7 @@ export function detectAdapter(url: string): { adapter: SiteAdapter; info: Adapte
         adapter,
         info: {
           id: adapter.id,
+          version: adapter.version ?? "1.0.0",
           name: adapter.name,
           description: adapter.description,
           domains: adapter.domains,
@@ -98,6 +114,7 @@ export function detectAdapter(url: string): { adapter: SiteAdapter; info: Adapte
     adapter: fallback,
     info: {
       id: fallback.id,
+      version: fallback.version ?? "1.0.0",
       name: fallback.name,
       description: fallback.description,
       domains: fallback.domains,
@@ -115,6 +132,7 @@ export function listAdapters(): AdapterInfo[] {
     const health = healthMap[a.id] ?? defaultHealth(a.id);
     return {
       id: a.id,
+      version: a.version ?? "1.0.0",
       name: a.name,
       description: a.description,
       domains: a.domains,

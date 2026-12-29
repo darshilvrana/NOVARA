@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { detectAdapter } from "@/lib/scraper/registry";
+import { getBrowserFallbackStatus } from "@/lib/scraper/browser-fallback";
 import { validateSafeUrl, SSRFError } from "@/lib/scraper/ssrf-guard";
 import { checkRateLimit, getClientKey } from "@/lib/scraper/rate-limiter";
 import { getNeonDb, isPostgresEnabled } from "@/lib/db/neon";
@@ -30,14 +31,24 @@ export async function POST(request: Request) {
   try {
     const safeUrl = await validateSafeUrl(body.url);
     const { info } = detectAdapter(safeUrl.href);
+    const browserStatus = getBrowserFallbackStatus();
     if (isPostgresEnabled()) {
       const healthMap = await getHealthMapInDb(getNeonDb());
       return NextResponse.json({
         adapter: { ...info, health: healthMap[info.id] ?? info.health },
         url: safeUrl.href,
+        executionMode: browserStatus.executionMode,
+        browserFallbackAvailable: browserStatus.available,
+        browserFallbackReason: browserStatus.reason,
       });
     }
-    return NextResponse.json({ adapter: info, url: safeUrl.href });
+    return NextResponse.json({
+      adapter: info,
+      url: safeUrl.href,
+      executionMode: browserStatus.executionMode,
+      browserFallbackAvailable: browserStatus.available,
+      browserFallbackReason: browserStatus.reason,
+    });
   } catch (err) {
     if (err instanceof SSRFError) {
       return NextResponse.json({ error: err.message, blocked: true }, { status: 400 });

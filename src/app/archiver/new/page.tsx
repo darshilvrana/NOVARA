@@ -359,25 +359,61 @@ function NewArchiveInner() {
 
             {meta && discovery && (
               <div className="space-y-5 pt-4 border-t border-border-glass">
-                <div className="rounded-xl bg-bg border border-border-glass p-5 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CheckCircle2 size={16} className="text-success" />
-                    <h3 className="font-display text-xl font-semibold text-text-primary">{meta.title}</h3>
-                    <Badge tone="cyan">{meta.adapterName}</Badge>
-                    <Badge tone="success">{discovery.total} chapters</Badge>
+                <div className="rounded-xl bg-bg border border-border-glass p-5 flex flex-col sm:flex-row gap-4">
+                  {meta.coverUrl && (
+                    <div className="w-20 h-28 rounded-xl overflow-hidden border border-border-glass bg-surface-2 shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={meta.coverUrl} alt={meta.title} className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CheckCircle2 size={16} className="text-success" />
+                      <h3 className="font-display text-xl font-semibold text-text-primary">{meta.title}</h3>
+                      <Badge tone="cyan">{meta.adapterName}</Badge>
+                      <Badge tone="success">{discovery.total} chapters</Badge>
+                      {discovery.extractionLayer && (
+                        <Badge tone="neutral">{discovery.extractionLayer.replace("_", " ")}</Badge>
+                      )}
+                      {discovery.confidence && (
+                        <Badge
+                          tone={
+                            discovery.confidence.level === "high"
+                              ? "success"
+                              : discovery.confidence.level === "medium"
+                              ? "gold"
+                              : "danger"
+                          }
+                        >
+                          Confidence {discovery.confidence.score}%
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs text-text-secondary">
+                      {meta.author}
+                      {discovery.volumes && discovery.volumes.length > 0
+                        ? ` · ${discovery.volumes.length} volume(s) detected`
+                        : ""}
+                    </p>
+                    {discovery.confidence && discovery.confidence.warnings.length > 0 && (
+                      <ul className="text-[11px] font-mono text-gold space-y-0.5">
+                        {discovery.confidence.warnings.map((w, i) => (
+                          <li key={i}>⚠ {w}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {discovery.duplicatesRemoved > 0 && (
+                      <p className="text-xs font-mono text-gold">
+                        {discovery.duplicatesRemoved} duplicate chapter URL(s) filtered automatically.
+                      </p>
+                    )}
+                    {discovery.missingNumbers.length > 0 && (
+                      <p className="text-xs font-mono text-gold">
+                        Missing chapter numbers detected: {discovery.missingNumbers.slice(0, 12).join(", ")}
+                        {discovery.missingNumbers.length > 12 ? ` (+${discovery.missingNumbers.length - 12} more)` : ""}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-xs text-text-secondary">{meta.author}</p>
-                  {discovery.duplicatesRemoved > 0 && (
-                    <p className="text-xs font-mono text-gold">
-                      {discovery.duplicatesRemoved} duplicate chapter URL(s) filtered automatically.
-                    </p>
-                  )}
-                  {discovery.missingNumbers.length > 0 && (
-                    <p className="text-xs font-mono text-gold">
-                      Missing chapter numbers detected: {discovery.missingNumbers.slice(0, 12).join(", ")}
-                      {discovery.missingNumbers.length > 12 ? ` (+${discovery.missingNumbers.length - 12} more)` : ""}
-                    </p>
-                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

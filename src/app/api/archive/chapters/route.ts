@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { detectAdapter, recordAdapterOutcome } from "@/lib/scraper/registry";
 import { normalizeChapters } from "@/lib/scraper/adapters/base";
+import { getBrowserFallbackStatus } from "@/lib/scraper/browser-fallback";
+import { extractUniqueVolumes, scoreChapterListConfidence } from "@/lib/scraper/extraction-engine";
 import { FetchBlockedError } from "@/lib/scraper/http-engine";
 import { SSRFError, validateSafeUrl } from "@/lib/scraper/ssrf-guard";
 import { checkRateLimit, getClientKey } from "@/lib/scraper/rate-limiter";
@@ -44,7 +46,16 @@ export async function POST(request: Request) {
         title: c.title,
         url: c.url,
         explicitNumber: c.number,
+        volume: c.volume ?? null,
       }))
+    );
+    const browserStatus = getBrowserFallbackStatus();
+    const volumes = extractUniqueVolumes(normalized.chapters);
+    const confidence = scoreChapterListConfidence(
+      normalized.chapters,
+      normalized.duplicatesRemoved,
+      normalized.missingNumbers,
+      adapter.capabilities.requiresBrowserFallback && normalized.chapters.length < 5
     );
 
     if (usePg) await recordAdapterOutcomeInDb(getNeonDb(), adapter.id, "chapters", true);
@@ -55,9 +66,13 @@ export async function POST(request: Request) {
       total: normalized.chapters.length,
       duplicatesRemoved: normalized.duplicatesRemoved,
       missingNumbers: normalized.missingNumbers,
+      volumes,
       canonicalUrl: safeUrl.href,
       adapterId: adapter.id,
       adapterName: adapter.name,
+      extractionLayer: adapter.isGeneric ? "generic_heuristic" : "http_cheerio",
+      confidence,
+      executionMode: browserStatus.executionMode,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to discover chapters";

@@ -20,6 +20,7 @@ import {
  */
 export class WTRLabAdapter implements SiteAdapter {
   readonly id = "wtrlab";
+  readonly version = "3.0.0";
   readonly name = "WTR-Lab";
   readonly description = "Web novel translation lab (wtr-lab.com)";
   readonly domains = ["wtr-lab.com", "wtr-lab.net"];

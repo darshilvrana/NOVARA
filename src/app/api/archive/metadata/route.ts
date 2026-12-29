@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { detectAdapter, recordAdapterOutcome } from "@/lib/scraper/registry";
+import { getBrowserFallbackStatus } from "@/lib/scraper/browser-fallback";
+import { scoreMetadataConfidence } from "@/lib/scraper/extraction-engine";
 import { FetchBlockedError } from "@/lib/scraper/http-engine";
 import { SSRFError, validateSafeUrl } from "@/lib/scraper/ssrf-guard";
 import { checkRateLimit, getClientKey } from "@/lib/scraper/rate-limiter";
@@ -43,6 +45,11 @@ export async function POST(request: Request) {
     detectedInfo = info;
 
     const metadata = await adapter.extractMetadata(safeUrl.href);
+    const browserStatus = getBrowserFallbackStatus();
+    const confidence = scoreMetadataConfidence(
+      metadata,
+      adapter.capabilities.requiresBrowserFallback && (!metadata.description || metadata.title === "Untitled Novel")
+    );
     if (usePg) {
       await recordAdapterOutcomeInDb(getNeonDb(), adapter.id, "metadata", true);
     } else {
@@ -67,7 +74,15 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ metadata, adapter: info, sharedDiscovery });
+    return NextResponse.json({
+      metadata,
+      adapter: info,
+      sharedDiscovery,
+      extractionLayer: adapter.isGeneric ? "generic_heuristic" : "http_cheerio",
+      confidence,
+      executionMode: browserStatus.executionMode,
+      browserFallbackAvailable: browserStatus.available,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to extract metadata";
     if (err instanceof SSRFError) {

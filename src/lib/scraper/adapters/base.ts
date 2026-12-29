@@ -9,6 +9,7 @@ import type {
 
 export interface SiteAdapter {
   readonly id: string;
+  readonly version?: string;
   readonly name: string;
   readonly description: string;
   readonly domains: string[];
@@ -56,7 +57,7 @@ export function resolveAbsoluteUrl(raw: string | undefined, baseUrl: string): st
   }
 }
 
-export function normalizeChapters(rawChapters: { title: string; url: string; explicitNumber?: number }[]): {
+export function normalizeChapters(rawChapters: { title: string; url: string; explicitNumber?: number; volume?: string | null }[]): {
   chapters: DiscoveredChapter[];
   duplicatesRemoved: number;
   missingNumbers: number[];
@@ -86,6 +87,7 @@ export function normalizeChapters(rawChapters: { title: string; url: string; exp
       number,
       title,
       url: cleanUrl,
+      volume: item.volume ?? null,
     });
   }
 

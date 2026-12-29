@@ -31,6 +31,9 @@ export default function ArchiverDetectPage() {
   const [result, setResult] = useState<{
     adapter: AdapterInfo;
     normalizedUrl: string;
+    executionMode?: string;
+    browserFallbackAvailable?: boolean;
+    browserFallbackReason?: string;
     matched: boolean;
     matchedBy?: string;
     novel?: PublicSharedNovelView;
@@ -63,6 +66,9 @@ export default function ArchiverDetectPage() {
       setResult({
         adapter: detJson.adapter,
         normalizedUrl: detJson.url,
+        executionMode: detJson.executionMode,
+        browserFallbackAvailable: detJson.browserFallbackAvailable,
+        browserFallbackReason: detJson.browserFallbackReason,
         matched: Boolean(matchJson.matched),
         matchedBy: matchJson.matchedBy,
         novel: matchJson.novel,
@@ -143,6 +149,7 @@ export default function ArchiverDetectPage() {
                 <span className="font-display text-lg font-semibold text-text-primary">
                   {result.adapter.name}
                 </span>
+                <Badge tone="neutral">v{result.adapter.version}</Badge>
                 <Badge tone={compatTone(result.adapter.compatibility.state)}>
                   {result.adapter.compatibility.label}
                 </Badge>
@@ -161,7 +168,15 @@ export default function ArchiverDetectPage() {
                 <Badge tone={result.adapter.capabilities.pagination ? "arcane" : "neutral"}>
                   {result.adapter.capabilities.pagination ? "Paginated TOC" : "Single-page TOC"}
                 </Badge>
+                <Badge tone={result.browserFallbackAvailable ? "success" : "neutral"}>
+                  {result.browserFallbackAvailable ? "Local Browser Ready" : "HTTP + Cheerio (Serverless)"}
+                </Badge>
               </div>
+              {result.browserFallbackReason && (
+                <p className="text-[11px] text-text-muted font-mono">
+                  Execution mode: {result.browserFallbackReason}
+                </p>
+              )}
 
               {result.adapter.compatibility.alternatives.length > 0 && (
                 <div className="rounded-xl bg-surface-2/60 border border-border-glass p-4 space-y-2.5">

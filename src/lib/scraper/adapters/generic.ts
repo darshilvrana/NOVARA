@@ -1,6 +1,15 @@
+import * as cheerio from "cheerio";
 import type { Element } from "domhandler";
-import { fetchDocumentSafely } from "../http-engine";
+import { FetchBlockedError, fetchDocumentSafely, politeDelay } from "../http-engine";
+import { fetchRenderedHtmlSafely, getBrowserFallbackStatus } from "../browser-fallback";
 import { cleanChapterHtml } from "../content-cleaner";
+import {
+  detectNeedsBrowserRendering,
+  detectNextPrevLinks,
+  detectRejectedPage,
+  extractJsonLdMetadata,
+  extractVolumeLabel,
+} from "../extraction-engine";
 import type {
   DiscoveredChapter,
   ExtractedChapterContent,
@@ -16,30 +25,37 @@ import {
 } from "./base";
 
 /**
- * Generic Heuristic Adapter — ported from WebScrapper's GenericAdapter.js.
- * Fallback for HTML-rendered sites without a dedicated adapter.
- * Uses OpenGraph/meta heuristics, TOC link matching, and paragraph-density scoring.
+ * Generic Intelligent Fallback Adapter v3.0
+ * Handles unknown public web-novel sites using:
+ * - Layer 1: JSON-LD structured data (Book / Article / CreativeWork)
+ * - Layer 2: OpenGraph / Twitter / semantic HTML heuristics
+ * - Layer 3: TOC container & pagination discovery + volume label detection
+ * - Layer 4: Paragraph-density chapter extraction + rejected/login page filtering
+ * - Layer 5: Optional local Playwright fallback for publicly accessible JS-rendered pages
  */
 export class GenericAdapter implements SiteAdapter {
   readonly id = "generic";
+  readonly version = "3.0.0";
   readonly name = "Generic Heuristic";
-  readonly description = "Heuristic HTML fallback for sites without a dedicated adapter";
+  readonly description = "Intelligent fallback with JSON-LD, TOC pagination, and paragraph-density scoring";
   readonly domains = ["*"];
   readonly isGeneric = true;
   readonly capabilities = {
     metadata: true,
     chapters: true,
-    pagination: false,
+    pagination: true,
     content: true,
     requiresBrowserFallback: true,
   };
   readonly compatibility = {
     state: "unsupported" as const,
     label: "Heuristic Fallback",
-    reason: "No dedicated adapter exists for this domain. Extraction is best-effort for simple public HTML pages only.",
+    reason:
+      "No dedicated adapter exists for this domain. Extraction uses JSON-LD, OpenGraph, and HTML density heuristics for publicly accessible pages.",
     alternatives: [
-      "Import an authorized EPUB, HTML, or TXT file directly in-browser",
-      "Paste authorized chapter text into Guided Import or EPUB 3 Studio",
+      "Enable local Playwright fallback if the site renders chapters via JavaScript",
+      "Import an authorized EPUB, HTML, or TXT file directly into IndexedDB",
+      "Paste authorized chapter text in Guided Import or EPUB 3 Studio",
     ],
   };
 
@@ -47,28 +63,31 @@ export class GenericAdapter implements SiteAdapter {
     return true;
   }
 
-  async extractMetadata(url: string): Promise<ExtractedMetadata> {
-    const { $, finalUrl } = await fetchDocumentSafely(url);
-
+  private parseMeta($: cheerio.CheerioAPI, finalUrl: string): ExtractedMetadata {
+    const ld = extractJsonLdMetadata($);
     const title =
+      ld.title ||
       firstText($, ["h1", ".novel-title", ".book-name", ".story-title", '[class*="title"] h1']) ||
-      firstAttr($, ['meta[property="og:title"]'], "content") ||
+      firstAttr($, ['meta[property="og:title"]', 'meta[name="twitter:title"]'], "content") ||
       $("title").text().split("|")[0].split("—")[0].split("-")[0].trim();
 
     const author =
-      firstText($, [".author", '[class*="author"]', 'a[href*="author"]', ".writer", ".creator"]) ||
+      ld.author ||
+      firstText($, ['[itemprop="author"]', ".author", '[class*="author"]', 'a[href*="author"]', ".writer", ".creator"]) ||
       firstAttr($, ['meta[name="author"]'], "content");
 
     const rawCover =
-      firstAttr($, ['meta[property="og:image"]'], "content") ||
+      ld.coverUrl ||
+      firstAttr($, ['meta[property="og:image"]', 'meta[name="twitter:image"]'], "content") ||
       firstAttr($, [".cover img", ".thumbnail img", 'img[class*="cover"]', 'img[class*="thumb"]'], "data-src") ||
       firstAttr($, [".cover img", ".thumbnail img", 'img[class*="cover"]', 'img[class*="thumb"]'], "src");
 
     const description =
+      ld.description ||
       firstText($, [".description", ".synopsis", ".summary", '[class*="synopsis"]', '[class*="desc"]']) ||
       firstAttr($, ['meta[property="og:description"]', 'meta[name="description"]'], "content");
 
-    const genres: string[] = [];
+    const genres: string[] = [...(ld.genres ?? [])];
     $('.genre a, .tags a, [class*="genre"] a, [class*="tag"] a, .categories a').each((_, el) => {
       const g = $(el).text().trim();
       if (g && g.length < 40) genres.push(g);
@@ -80,59 +99,102 @@ export class GenericAdapter implements SiteAdapter {
       coverUrl: resolveAbsoluteUrl(rawCover, finalUrl),
       description,
       genres: Array.from(new Set(genres)).slice(0, 12),
-      status: "Unknown",
+      status: firstText($, [".status", '[class*="status"]']) || "Unknown",
       canonicalUrl: normalizeCanonicalUrl($, finalUrl),
       adapterId: this.id,
       adapterName: this.name,
     };
   }
 
-  async discoverChapters(url: string): Promise<DiscoveredChapter[]> {
-    const { $, finalUrl } = await fetchDocumentSafely(url);
-    const chapterUrlRe = /(chapter|ch|episode|ep|part)[-_/\s]?\d+|\d+\.html?$/i;
-    const chapterTextRe = /(chapter|ch\.?|episode|ep\.?|part)\s*\d+/i;
-
-    const raw: { title: string; url: string }[] = [];
-
-    // First pass: TOC-like containers
-    const containers = $(
-      '.chapter-list, [class*="chapter"], .list-chapter, ul.chapters, .table-of-contents, .toc'
-    );
-    if (containers.length > 0) {
-      containers.find("a[href]").each((_, el) => {
-        const href = $(el).attr("href");
-        const absUrl = resolveAbsoluteUrl(href, finalUrl);
-        const title = $(el).text().trim();
-        if (absUrl && title && (chapterUrlRe.test(absUrl) || chapterTextRe.test(title))) {
-          raw.push({ title, url: absUrl });
-        }
-      });
+  async extractMetadata(url: string): Promise<ExtractedMetadata> {
+    const { $, finalUrl, html } = await fetchDocumentSafely(url);
+    const rejected = detectRejectedPage($, html);
+    if (rejected.rejected && !detectNeedsBrowserRendering($, html)) {
+      throw new FetchBlockedError(
+        rejected.reason || "Page did not appear to contain novel metadata.",
+        422,
+        false,
+        "unsupported_content"
+      );
     }
 
-    // Fallback: scan all links
-    if (raw.length < 3) {
-      $("a[href]").each((_, el) => {
-        const href = $(el).attr("href");
-        const absUrl = resolveAbsoluteUrl(href, finalUrl);
-        const title = $(el).text().trim();
-        if (absUrl && title && (chapterUrlRe.test(absUrl) || chapterTextRe.test(title))) {
-          raw.push({ title, url: absUrl });
+    if (detectNeedsBrowserRendering($, html) && getBrowserFallbackStatus().available) {
+      const rendered = await fetchRenderedHtmlSafely(finalUrl);
+      const $r = cheerio.load(rendered.html);
+      return this.parseMeta($r, rendered.finalUrl);
+    }
+
+    return this.parseMeta($, finalUrl);
+  }
+
+  async discoverChapters(url: string): Promise<DiscoveredChapter[]> {
+    const { $, finalUrl, html } = await fetchDocumentSafely(url);
+    const origin = new URL(finalUrl).origin;
+    const chapterUrlRe = /(chapter|ch|episode|ep|part|section)[-_/\s]?\d+|\d+\.html?$/i;
+    const chapterTextRe = /(chapter|ch\.?|episode|ep\.?|part|prologue|epilogue)\s*\d*|第\s*[\d零一二三四五六七八九十百]+\s*[章回节]/i;
+
+    const raw: { title: string; url: string; volume?: string | null }[] = [];
+    const collect = (doc: cheerio.CheerioAPI, base: string) => {
+      const containers = doc(
+        '.chapter-list, [class*="chapter"], .list-chapter, ul.chapters, .table-of-contents, .toc, ol.chapters'
+      );
+      const scope = containers.length > 0 ? containers.find("a[href]") : doc("a[href]");
+      scope.each((_, el) => {
+        const href = doc(el).attr("href");
+        const absUrl = resolveAbsoluteUrl(href, base);
+        const title = doc(el).text().replace(/\s+/g, " ").trim();
+        if (!absUrl || !title || title.length > 200) return;
+        if (chapterUrlRe.test(absUrl) || chapterTextRe.test(title)) {
+          const vol = doc(el).closest("section, .volume, .book").find("h2, h3, .volume-title").first().text().trim();
+          raw.push({ title, url: absUrl, volume: extractVolumeLabel(vol) || extractVolumeLabel(title) });
         }
       });
+
+      if (raw.length < 3) {
+        doc("a[href]").each((_, el) => {
+          const href = doc(el).attr("href");
+          const absUrl = resolveAbsoluteUrl(href, base);
+          const title = doc(el).text().replace(/\s+/g, " ").trim();
+          if (absUrl && title && (chapterUrlRe.test(absUrl) || chapterTextRe.test(title))) {
+            raw.push({ title, url: absUrl, volume: extractVolumeLabel(title) });
+          }
+        });
+      }
+    };
+
+    collect($, finalUrl);
+
+    // Follow paginated TOC next links politely (max 15 pages)
+    const visited = new Set<string>([finalUrl]);
+    let nextUrl = detectNextPrevLinks($, finalUrl).nextUrl;
+    let pages = 1;
+    while (nextUrl && nextUrl.startsWith(origin) && !visited.has(nextUrl) && pages < 15) {
+      if (!/(page|p)=?\d+/i.test(nextUrl) && !/\/page\/\d+/i.test(nextUrl)) break;
+      visited.add(nextUrl);
+      await politeDelay(350, 650);
+      try {
+        const nextDoc = await fetchDocumentSafely(nextUrl);
+        collect(nextDoc.$, nextDoc.finalUrl);
+        nextUrl = detectNextPrevLinks(nextDoc.$, nextDoc.finalUrl).nextUrl;
+        pages++;
+      } catch {
+        break;
+      }
+    }
+
+    // Optional local Playwright fallback for JS-rendered TOCs
+    if (raw.length === 0 && detectNeedsBrowserRendering($, html) && getBrowserFallbackStatus().available) {
+      const rendered = await fetchRenderedHtmlSafely(finalUrl);
+      collect(cheerio.load(rendered.html), rendered.finalUrl);
     }
 
     return normalizeChapters(raw).chapters;
   }
 
-  async extractContent(url: string): Promise<ExtractedChapterContent> {
-    const { $, finalUrl } = await fetchDocumentSafely(url);
-    const title = firstText($, ["h1", "h2", ".chapter-title"]) || $("title").text().trim() || "Chapter";
-
-    // Score candidate containers by paragraph text density
+  private extractBestContentHtml($: cheerio.CheerioAPI): string {
     const candidates = $(
-      'article, main, .content, .chapter-content, [class*="content"], .text-left, .post-content, .entry-content'
+      'article, main, .chapter-content, .reading-content, .content, [class*="content"], .text-left, .post-content, .entry-content'
     );
-
     let bestHtml = "";
     let bestScore = 0;
 
@@ -165,18 +227,59 @@ export class GenericAdapter implements SiteAdapter {
       });
     }
 
-    if (!bestHtml) {
-      bestHtml = $("body").html() || "<p>Could not extract content.</p>";
+    return bestHtml;
+  }
+
+  async extractContent(url: string): Promise<ExtractedChapterContent> {
+    const { $, finalUrl, html } = await fetchDocumentSafely(url);
+    const rejected = detectRejectedPage($, html);
+    if (rejected.rejected && !detectNeedsBrowserRendering($, html)) {
+      throw new FetchBlockedError(
+        rejected.reason || "Page did not appear to contain chapter content.",
+        422,
+        false,
+        "unsupported_content"
+      );
     }
 
-    const cleaned = cleanChapterHtml(bestHtml, finalUrl);
+    let doc = $;
+    let activeUrl = finalUrl;
+    let bestHtml = this.extractBestContentHtml(doc);
+
+    if ((!bestHtml || bestHtml.length < 180) && detectNeedsBrowserRendering($, html) && getBrowserFallbackStatus().available) {
+      const rendered = await fetchRenderedHtmlSafely(finalUrl);
+      doc = cheerio.load(rendered.html);
+      activeUrl = rendered.finalUrl;
+      bestHtml = this.extractBestContentHtml(doc);
+    }
+
+    if (!bestHtml) {
+      throw new FetchBlockedError(
+        "Could not locate readable chapter content on this page. It may require JavaScript rendering or a dedicated adapter.",
+        422,
+        false,
+        "layout_changed"
+      );
+    }
+
+    const title = firstText(doc, ["h1", "h2", ".chapter-title"]) || doc("title").text().trim() || "Chapter";
+    const cleaned = cleanChapterHtml(bestHtml, activeUrl);
+    if (cleaned.wordCount < 15) {
+      throw new FetchBlockedError(
+        "Extracted page contained too little readable text — refusing to save empty or navigation-only content.",
+        422,
+        false,
+        "unsupported_content"
+      );
+    }
+
     return {
       title,
       html: cleaned.html,
       wordCount: cleaned.wordCount,
       hash: cleaned.hash,
       images: cleaned.images,
-      url: finalUrl,
+      url: activeUrl,
     };
   }
 }
