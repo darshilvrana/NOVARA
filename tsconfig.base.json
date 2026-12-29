@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "paths": {
+      "@novara/config": ["./packages/config/src/index.ts"],
+      "@novara/shared": ["./packages/shared/src/index.ts"],
+      "@novara/validation": ["./packages/validation/src/index.ts"],
+      "@novara/database": ["./packages/database/src/index.ts"],
+      "@novara/database/schema": ["./packages/database/src/schema.ts"],
+      "@novara/database/serverless": ["./packages/database/src/serverless.ts"],
+      "@novara/storage": ["./packages/storage/src/index.ts"],
+      "@novara/storage/light": ["./packages/storage/src/light.ts"],
+      "@novara/scraper": ["./packages/scraper/src/index.ts"]
+    }
+  }
+}

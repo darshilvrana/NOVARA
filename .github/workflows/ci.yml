@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, cloud-staging]
+  pull_request:
+    branches: [main, cloud-staging]
+
+# NOTE: Production deployments NEVER run automatically from CI.
+# Any future production deployment requires explicit manual approval.
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Secret & local-archive hygiene guard
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\.|$)' | grep -v '\.env\.example$'; then
+            echo "ERROR: A non-example .env file is tracked in Git!"
+            exit 1
+          fi
+          if git ls-files | grep -E '^\.novara-data/'; then
+            echo "ERROR: Private .novara-data files must never be tracked in Git!"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck all workspaces & web
+        run: npm run typecheck:all
+
+      - name: Lint web app
+        run: npm run lint
+
+      - name: Run Phase 2 PostgreSQL, Worker & R2 SigV4 verification (embedded PostgreSQL)
+        run: npm run test:phase2
+
+      - name: Run Phase 3 parity & rights verification (embedded PostgreSQL)
+        run: npm run test:phase3
+
+      - name: Build Next.js production bundle
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"

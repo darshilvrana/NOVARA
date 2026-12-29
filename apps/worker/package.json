@@ -1,0 +1,19 @@
+{
+  "name": "@novara/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --tsconfig tsconfig.json src/index.ts",
+    "start": "tsx --tsconfig tsconfig.json src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@novara/config": "*",
+    "@novara/database": "*",
+    "@novara/scraper": "*",
+    "@novara/shared": "*",
+    "@novara/storage": "*",
+    "tsx": "^4.23.16"
+  }
+}
